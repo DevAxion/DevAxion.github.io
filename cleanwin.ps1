@@ -23,6 +23,18 @@ function Start-CleanWin {
 
     $build = [Environment]::OSVersion.Version.Build
     $osName = if ($build -ge 22000) { 'Windows 11' } else { 'Windows 10' }
+    $edition = (Get-CimInstance Win32_OperatingSystem).Caption
+    $isHome = $edition -match 'Home'
+    $StartPinsJson = (@{ applyOnce = $true; pinnedList = @(
+        @{ desktopAppId = 'MSEdge' }, @{ desktopAppId = 'Microsoft.Windows.Explorer' },
+        @{ packagedAppId = 'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel' },
+        @{ packagedAppId = 'Microsoft.WindowsStore_8wekyb3d8bbwe!App' },
+        @{ packagedAppId = 'Microsoft.OutlookForWindows_8wekyb3d8bbwe!Microsoft.OutlookforWindows' },
+        @{ packagedAppId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
+        @{ packagedAppId = 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' },
+        @{ packagedAppId = 'Microsoft.Paint_8wekyb3d8bbwe!App' },
+        @{ packagedAppId = 'Microsoft.ScreenSketch_8wekyb3d8bbwe!App' }
+    ) } | ConvertTo-Json -Compress -Depth 4)
     $CDM = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
     $ADV = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 
@@ -59,6 +71,12 @@ function Start-CleanWin {
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent', 'DisableSoftLanding', 1),
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo', 'DisabledByGroupPolicy', 1),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.Suggested', 'Enabled', 0)
+            ) }
+        [pscustomobject]@{ Name = 'Reset Start pins'; On = $false
+            Info = 'Replaces ALL pinned icons (ads included) with a clean set: Edge, Explorer, Settings, Store, Outlook, Notepad, Calculator, Paint, Snipping Tool. Your own pins are lost. Pro/Enterprise only. Best on new PCs.'
+            Steps = @(
+                @('R', 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Start', 'ConfigureStartPins', $StartPinsJson, 'String', 'pro'),
+                @('R', 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Start', 'ConfigureStartPins_ProviderSet', 1, 'DWord', 'pro')
             ) }
         [pscustomobject]@{ Name = 'Web results in Start search'; On = $true
             Info = 'Bing results and "search highlights" in the Start menu search'
@@ -155,7 +173,8 @@ function Start-CleanWin {
         # returns only the steps that would actually change something
         foreach ($s in $cat.Steps) {
             switch ($s[0]) {
-                'R' { $c = Get-RegValue $s[1] $s[2]; if (-not $c.Exists -or "$($c.Value)" -ne "$($s[3])") { , $s } }
+                'R' { if ($s.Count -gt 5 -and $s[5] -eq 'pro' -and $isHome) { continue }
+                      $c = Get-RegValue $s[1] $s[2]; if (-not $c.Exists -or "$($c.Value)" -ne "$($s[3])") { , $s } }
                 'S' { $w = Get-CimInstance Win32_Service -Filter "Name='$($s[1])'" -ErrorAction SilentlyContinue
                       if ($w -and $w.StartMode -ne 'Disabled') { , $s } }
                 'T' { $t = Get-ScheduledTask -TaskPath $s[1] -TaskName $s[2] -ErrorAction SilentlyContinue
@@ -173,8 +192,9 @@ function Start-CleanWin {
             'R' {
                 $c = Get-RegValue $s[1] $s[2]
                 if (-not (Test-Path $s[1])) { New-Item -Path $s[1] -Force | Out-Null }
-                New-ItemProperty -Path $s[1] -Name $s[2] -Value $s[3] -PropertyType DWord -Force | Out-Null
-                $state.Add([pscustomobject]@{ Kind = 'reg'; Path = $s[1]; Name = $s[2]; Existed = $c.Exists; Old = $c.Value })
+                $type = if ($s.Count -gt 4) { $s[4] } else { 'DWord' }
+                New-ItemProperty -Path $s[1] -Name $s[2] -Value $s[3] -PropertyType $type -Force | Out-Null
+                $state.Add([pscustomobject]@{ Kind = 'reg'; Path = $s[1]; Name = $s[2]; Existed = $c.Exists; Old = $c.Value; Type = $type })
             }
             'S' {
                 $w = Get-CimInstance Win32_Service -Filter "Name='$($s[1])'"
@@ -208,7 +228,7 @@ function Start-CleanWin {
 
     function Get-StepText($s) {
         switch ($s[0]) {
-            'R' { "registry  $($s[1])\$($s[2]) = $($s[3])" }
+            'R' { $v = "$($s[3])"; if ($v.Length -gt 60) { $v = $v.Substring(0, 57) + '...' }; "registry  $($s[1])\$($s[2]) = $v" }
             'S' { "service   $($s[1]) -> disabled" }
             'T' { "task      $($s[1])$($s[2]) -> disabled" }
             'A' { $n = @(Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique)
@@ -253,6 +273,7 @@ function Start-CleanWin {
 
     function Invoke-Preview {
         Show-Header
+        if ($isHome -and ($Cats | Where-Object { $_.On -and $_.Name -eq 'Reset Start pins' })) { Write-Host "   Reset Start pins does not work on $edition. Unpin ads by hand: right-click > Unpin from Start." -ForegroundColor DarkYellow; Write-Host '' }
         $total = 0
         foreach ($c in $Cats | Where-Object On) {
             $plan = @(Get-Plan $c)
@@ -296,6 +317,7 @@ function Start-CleanWin {
         }
         Restart-Explorer
         Write-Host ''
+        if ($isHome -and ($sel | Where-Object Name -EQ 'Reset Start pins')) { Write-Host "   Reset Start pins skipped: not supported on $edition." -ForegroundColor DarkYellow }
         Write-Host "   Done: $done change(s), $skipped skipped (protected by Windows), $failed failed. Restart the computer to finish." -ForegroundColor Green
         Read-Host '   Press Enter' | Out-Null
     }
@@ -310,7 +332,8 @@ function Start-CleanWin {
         foreach ($i in $items) {
             try {
                 switch ($i.Kind) {
-                    'reg' { if ($i.Existed) { New-ItemProperty -Path $i.Path -Name $i.Name -Value $i.Old -PropertyType DWord -Force | Out-Null }
+                    'reg' { $t = if ($i.Type) { $i.Type } else { 'DWord' }
+                            if ($i.Existed) { New-ItemProperty -Path $i.Path -Name $i.Name -Value $i.Old -PropertyType $t -Force | Out-Null }
                             else { Remove-ItemProperty -Path $i.Path -Name $i.Name -ErrorAction SilentlyContinue } }
                     'svc' { $m = @{ Auto = 'Automatic'; Manual = 'Manual'; Disabled = 'Disabled' }[$i.Old]; if ($m) { Set-Service -Name $i.Name -StartupType $m } }
                     'task' { Enable-ScheduledTask -TaskPath $i.Path -TaskName $i.Name | Out-Null }
