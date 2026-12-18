@@ -68,3 +68,23 @@ Removed apps do not come back automatically: reinstall them from Microsoft Store
 ## License
 
 [MIT](LICENSE)
+
+---
+
+## Apps and AdminApps: install programs from a menu
+
+Two more small menu programs. They install the apps you pick with **winget** (built into Windows 10 and 11). Nothing is selected at start: you choose what you want. Apps that are already installed are marked and skipped.
+
+**Everyday programs** (browsers, VLC, 7-Zip, PDF reader, LibreOffice, Telegram, Zoom, Teams, AnyDesk...):
+
+```powershell
+irm devaxion.github.io/apps.ps1 | iex
+```
+
+**Sysadmin and developer tools** (PowerShell 7, Terminal, PuTTY, WinSCP, Wireshark, Nmap, IP scanners, VPN clients, Sysinternals, PowerToys, Git, VS Code, Node.js, Python, .NET, Docker, Postman, HeidiSQL...):
+
+```powershell
+irm devaxion.github.io/adminapps.ps1 | iex
+```
+
+Keys: type numbers to select (several at once: `1 4 7`), **A** all, **N** none, **I** install, **Q** quit.
