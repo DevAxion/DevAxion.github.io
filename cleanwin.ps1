@@ -1,0 +1,309 @@
+# CleanWin - turn off ads, telemetry and bloat on Windows 10 / 11
+# Run (PowerShell):  irm devaxion.github.io/cleanwin.ps1 | iex
+# Source and docs:   https://github.com/DevAxion/DevAxion.github.io
+# Every change is saved and can be undone from the menu (R).
+
+function Start-CleanWin {
+    $ErrorActionPreference = 'Stop'
+    $Url = 'devaxion.github.io/cleanwin.ps1'
+    $Dir = Join-Path $env:ProgramData 'CleanWin'
+    $StateFile = Join-Path $Dir 'previous-state.json'
+
+    # ---------- Administrator ----------
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $isAdmin) {
+        Write-Host 'CleanWin needs administrator rights. Opening an administrator window...' -ForegroundColor Yellow
+        $exe = (Get-Process -Id $PID).Path
+        if ($PSCommandPath) { $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" }
+        else { $arg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm $Url | iex`"" }
+        try { Start-Process -FilePath $exe -Verb RunAs -ArgumentList $arg }
+        catch { Write-Host 'Cancelled. Right-click PowerShell, choose "Run as administrator" and run the command again.' -ForegroundColor Red }
+        return
+    }
+
+    $build = [Environment]::OSVersion.Version.Build
+    $osName = if ($build -ge 22000) { 'Windows 11' } else { 'Windows 10' }
+    $CDM = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+    $ADV = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+
+    # ---------- What can be changed ----------
+    # Each step: R = registry [path, name, value], S = service, T = task [path, name], A = app package, X = scriptblock
+    $Cats = @(
+        [pscustomobject]@{ Name = 'Ads and suggestions'; On = $true
+            Info = 'Start menu, lock screen, Settings and Explorer ads, tips, auto-installed games'
+            Steps = @(
+                @('R', $CDM, 'SubscribedContent-338387Enabled', 0), @('R', $CDM, 'SubscribedContent-338388Enabled', 0),
+                @('R', $CDM, 'SubscribedContent-338389Enabled', 0), @('R', $CDM, 'SubscribedContent-338393Enabled', 0),
+                @('R', $CDM, 'SubscribedContent-353694Enabled', 0), @('R', $CDM, 'SubscribedContent-353696Enabled', 0),
+                @('R', $CDM, 'SubscribedContent-353698Enabled', 0), @('R', $CDM, 'SubscribedContent-310093Enabled', 0),
+                @('R', $CDM, 'SubscribedContent-88000326Enabled', 0), @('R', $CDM, 'SystemPaneSuggestionsEnabled', 0),
+                @('R', $CDM, 'SilentInstalledAppsEnabled', 0), @('R', $CDM, 'SoftLandingEnabled', 0),
+                @('R', $CDM, 'RotatingLockScreenOverlayEnabled', 0), @('R', $CDM, 'PreInstalledAppsEnabled', 0),
+                @('R', $CDM, 'PreInstalledAppsEverEnabled', 0), @('R', $CDM, 'OemPreInstalledAppsEnabled', 0),
+                @('R', $CDM, 'FeatureManagementEnabled', 0),
+                @('R', $ADV, 'ShowSyncProviderNotifications', 0), @('R', $ADV, 'Start_IrisRecommendations', 0),
+                @('R', $ADV, 'Start_AccountNotifications', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', 'ScoobeSystemSettingEnabled', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', 'Enabled', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy', 'TailoredExperiencesWithDiagnosticDataEnabled', 0),
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\CloudContent', 'DisableTailoredExperiencesWithDiagnosticData', 1),
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\CloudContent', 'DisableWindowsSpotlightWindowsWelcomeExperience', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent', 'DisableWindowsConsumerFeatures', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent', 'DisableConsumerAccountStateContent', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent', 'DisableSoftLanding', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo', 'DisabledByGroupPolicy', 1),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.Suggested', 'Enabled', 0)
+            ) }
+        [pscustomobject]@{ Name = 'Web results in Start search'; On = $true
+            Info = 'Bing results and "search highlights" in the Start menu search'
+            Steps = @(
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\Explorer', 'DisableSearchBoxSuggestions', 1),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search', 'BingSearchEnabled', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings', 'IsDynamicSearchBoxEnabled', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search', 'EnableDynamicContentInWSB', 0)
+            ) }
+        [pscustomobject]@{ Name = 'Widgets and news'; On = $true
+            Info = 'Widgets board (Windows 11), News and Interests on the taskbar (Windows 10)'
+            Steps = @(
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh', 'AllowNewsAndInterests', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds', 'EnableFeeds', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds', 'ShellFeedsTaskbarViewMode', 2)
+            ) }
+        [pscustomobject]@{ Name = 'Telemetry'; On = $true
+            Info = 'Diagnostic data to the minimum, tracking services and background tasks, feedback prompts'
+            Steps = @(
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection', 'AllowTelemetry', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection', 'DoNotShowFeedbackNotifications', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection', 'AllowDeviceNameInTelemetry', 0),
+                @('R', 'HKCU:\Software\Microsoft\Siuf\Rules', 'NumberOfSIUFInPeriod', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat', 'DisableInventory', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\SQMClient\Windows', 'CEIPEnable', 0),
+                @('S', 'DiagTrack'), @('S', 'dmwappushservice'), @('S', 'RetailDemo'), @('S', 'MapsBroker'),
+                @('T', '\Microsoft\Windows\Customer Experience Improvement Program\', 'Consolidator'),
+                @('T', '\Microsoft\Windows\Customer Experience Improvement Program\', 'UsbCeip'),
+                @('T', '\Microsoft\Windows\Application Experience\', 'Microsoft Compatibility Appraiser'),
+                @('T', '\Microsoft\Windows\Application Experience\', 'ProgramDataUpdater'),
+                @('T', '\Microsoft\Windows\Application Experience\', 'MareBackup'),
+                @('T', '\Microsoft\Windows\Autochk\', 'Proxy'),
+                @('T', '\Microsoft\Windows\Feedback\Siuf\', 'DmClient'),
+                @('T', '\Microsoft\Windows\Feedback\Siuf\', 'DmClientOnScenarioDownload'),
+                @('T', '\Microsoft\Windows\Maps\', 'MapsUpdateTask')
+            ) }
+        [pscustomobject]@{ Name = 'Activity history and Recall'; On = $true
+            Info = 'Timeline of what you did, Recall screenshots (Windows 11)'
+            Steps = @(
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System', 'EnableActivityFeed', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System', 'PublishUserActivities', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System', 'UploadUserActivities', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI', 'DisableAIDataAnalysis', 1),
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\WindowsAI', 'DisableAIDataAnalysis', 1)
+            ) }
+        [pscustomobject]@{ Name = 'Copilot'; On = $true
+            Info = 'Turns off Copilot and removes the app (reinstall later from Microsoft Store)'
+            Steps = @(
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot', 'TurnOffWindowsCopilot', 1),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot', 'TurnOffWindowsCopilot', 1),
+                @('R', $ADV, 'ShowCopilotButton', 0),
+                @('A', 'Microsoft.Copilot')
+            ) }
+        [pscustomobject]@{ Name = 'Bloatware apps'; On = $true
+            Info = 'TikTok, Candy Crush, Solitaire, Bing News and Weather, Clipchamp, Skype and more. Outlook, To Do, Store stay.'
+            Steps = @(
+                'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
+                'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.People', 'Microsoft.WindowsFeedbackHub', 'Microsoft.WindowsMaps',
+                'Microsoft.MixedReality.Portal', 'Microsoft.Microsoft3DViewer', 'Microsoft.SkypeApp', 'Microsoft.MicrosoftOfficeHub',
+                'Microsoft.549981C3F5F10', 'Clipchamp.Clipchamp', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.ZuneVideo',
+                'Microsoft.WindowsCommunicationsApps', 'Microsoft.Windows.DevHome', 'king.com.CandyCrushSaga',
+                'king.com.CandyCrushSodaSaga', 'SpotifyAB.SpotifyMusic', 'Disney.37853FA22FAF4', 'BytedancePte.Ltd.TikTok',
+                'Facebook.Facebook', 'Facebook.Instagram', 'AmazonVideo.PrimeVideo'
+            ) | ForEach-Object { , @('A', $_) } }
+        [pscustomobject]@{ Name = 'Temporary files'; On = $false
+            Info = 'Deletes temp files older than 1 day (user and Windows temp). Cannot be undone, nothing important is kept there.'
+            Steps = @(, @('X', 'temp')) }
+    )
+
+    # ---------- Helpers ----------
+    $state = [System.Collections.Generic.List[object]]::new()
+    $script:provCache = $null
+    function Get-Provisioned {
+        if ($null -eq $script:provCache) { $script:provCache = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue) }
+        $script:provCache
+    }
+
+    function Get-RegValue($path, $name) {
+        if (-not (Test-Path $path)) { return @{ Exists = $false } }
+        $p = Get-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue
+        if ($null -eq $p) { return @{ Exists = $false } }
+        @{ Exists = $true; Value = $p.$name }
+    }
+
+    function Get-Plan($cat) {
+        # returns only the steps that would actually change something
+        foreach ($s in $cat.Steps) {
+            switch ($s[0]) {
+                'R' { $c = Get-RegValue $s[1] $s[2]; if (-not $c.Exists -or "$($c.Value)" -ne "$($s[3])") { , $s } }
+                'S' { $w = Get-CimInstance Win32_Service -Filter "Name='$($s[1])'" -ErrorAction SilentlyContinue
+                      if ($w -and $w.StartMode -ne 'Disabled') { , $s } }
+                'T' { $t = Get-ScheduledTask -TaskPath $s[1] -TaskName $s[2] -ErrorAction SilentlyContinue
+                      if ($t -and $t.State -ne 'Disabled') { , $s } }
+                'A' { if ((Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue) -or
+                          (Get-Provisioned | Where-Object DisplayName -EQ $s[1])) { , $s } }
+                'X' { , $s }
+            }
+        }
+    }
+
+    function Invoke-Step($s) {
+        switch ($s[0]) {
+            'R' {
+                $c = Get-RegValue $s[1] $s[2]
+                $state.Add([pscustomobject]@{ Kind = 'reg'; Path = $s[1]; Name = $s[2]; Existed = $c.Exists; Old = $c.Value })
+                if (-not (Test-Path $s[1])) { New-Item -Path $s[1] -Force | Out-Null }
+                New-ItemProperty -Path $s[1] -Name $s[2] -Value $s[3] -PropertyType DWord -Force | Out-Null
+            }
+            'S' {
+                $w = Get-CimInstance Win32_Service -Filter "Name='$($s[1])'"
+                $state.Add([pscustomobject]@{ Kind = 'svc'; Name = $s[1]; Old = $w.StartMode })
+                Stop-Service -Name $s[1] -Force -ErrorAction SilentlyContinue
+                Set-Service -Name $s[1] -StartupType Disabled
+            }
+            'T' {
+                $state.Add([pscustomobject]@{ Kind = 'task'; Path = $s[1]; Name = $s[2] })
+                Disable-ScheduledTask -TaskPath $s[1] -TaskName $s[2] | Out-Null
+            }
+            'A' {
+                Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction Stop
+                Get-Provisioned | Where-Object DisplayName -EQ $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
+                $script:provCache = $null
+            }
+            'X' {
+                $limit = (Get-Date).AddDays(-1); $freed = 0
+                foreach ($d in @($env:TEMP, (Join-Path $env:SystemRoot 'Temp'))) {
+                    Get-ChildItem -Path $d -Recurse -Force -File -ErrorAction SilentlyContinue | Where-Object LastWriteTime -LT $limit |
+                        ForEach-Object { try { $len = $_.Length; Remove-Item $_.FullName -Force -ErrorAction Stop; $freed += $len } catch {} }
+                }
+                Write-Host ("      freed {0:N0} MB" -f ($freed / 1MB)) -ForegroundColor DarkGray
+            }
+        }
+    }
+
+    function Get-StepText($s) {
+        switch ($s[0]) {
+            'R' { "registry  $($s[1])\$($s[2]) = $($s[3])" }
+            'S' { "service   $($s[1]) -> disabled" }
+            'T' { "task      $($s[1])$($s[2]) -> disabled" }
+            'A' { "remove    $($s[1])" }
+            'X' { 'delete    temp files older than 1 day' }
+        }
+    }
+
+    function Show-Header {
+        Clear-Host
+        Write-Host ''
+        Write-Host '   CleanWin' -ForegroundColor Cyan -NoNewline
+        Write-Host "   $osName (build $build)" -ForegroundColor DarkGray
+        Write-Host '   Turn off ads, telemetry and bloat. Everything except removed apps and temp files can be undone.' -ForegroundColor DarkGray
+        Write-Host ''
+    }
+
+    function Show-Menu {
+        Show-Header
+        for ($i = 0; $i -lt $Cats.Count; $i++) {
+            $c = $Cats[$i]
+            $box = if ($c.On) { '[x]' } else { '[ ]' }
+            Write-Host ("   {0}  {1}  " -f ($i + 1), $box) -NoNewline -ForegroundColor $(if ($c.On) { 'Green' } else { 'DarkGray' })
+            Write-Host $c.Name -ForegroundColor White
+            Write-Host ("            {0}" -f $c.Info) -ForegroundColor DarkGray
+        }
+        Write-Host ''
+        Write-Host '   1-8 select / unselect    A all    N none' -ForegroundColor Yellow
+        Write-Host '   P  preview    C  CLEAN    R  restore previous state    Q  quit' -ForegroundColor Yellow
+        if (Test-Path $StateFile) { Write-Host '   (CleanWin was already applied on this PC. Use R to undo it.)' -ForegroundColor DarkYellow }
+        Write-Host ''
+    }
+
+    function Invoke-Preview {
+        Show-Header
+        $total = 0
+        foreach ($c in $Cats | Where-Object On) {
+            $plan = @(Get-Plan $c)
+            Write-Host ("   {0}: {1} change(s)" -f $c.Name, $plan.Count) -ForegroundColor White
+            foreach ($s in $plan) { Write-Host ("      {0}" -f (Get-StepText $s)) -ForegroundColor DarkGray }
+            $total += $plan.Count
+        }
+        Write-Host ''
+        Write-Host "   Total: $total change(s). Nothing was changed." -ForegroundColor Green
+        Read-Host '   Press Enter to go back' | Out-Null
+    }
+
+    function Invoke-Clean {
+        $sel = @($Cats | Where-Object On)
+        if (-not $sel) { Read-Host '   Nothing selected. Press Enter' | Out-Null; return }
+        if (Test-Path $StateFile) {
+            Write-Host '   CleanWin was already applied. Restore first (R), then clean again.' -ForegroundColor Yellow
+            Read-Host '   Press Enter' | Out-Null; return
+        }
+        $ok = Read-Host '   Apply the selected items? (Y/N)'
+        if ($ok -notmatch '^[Yy]') { return }
+        Show-Header
+        New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+        try {
+            Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+            Write-Host '   Creating a restore point...' -ForegroundColor DarkGray
+            Checkpoint-Computer -Description 'CleanWin' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue
+        } catch { Write-Host '   Restore point skipped (Windows allows one per 24 hours).' -ForegroundColor DarkYellow }
+        $done = 0; $failed = 0
+        foreach ($c in $sel) {
+            Write-Host "   $($c.Name)" -ForegroundColor White
+            foreach ($s in @(Get-Plan $c)) {
+                try { Invoke-Step $s; $done++; Write-Host ("      ok    {0}" -f (Get-StepText $s)) -ForegroundColor DarkGray }
+                catch { $failed++; Write-Host ("      fail  {0}: {1}" -f (Get-StepText $s), $_.Exception.Message) -ForegroundColor Yellow }
+            }
+        }
+        if ($state.Count) { $state | ConvertTo-Json -Depth 4 | Set-Content -Path $StateFile -Encoding UTF8 }
+        Write-Host ''
+        Write-Host "   Done: $done change(s), $failed failed. Restart the computer to finish." -ForegroundColor Green
+        Read-Host '   Press Enter' | Out-Null
+    }
+
+    function Invoke-Restore {
+        if (-not (Test-Path $StateFile)) { Read-Host '   Nothing to restore. Press Enter' | Out-Null; return }
+        $ok = Read-Host '   Put all changed settings back? (Y/N)'
+        if ($ok -notmatch '^[Yy]') { return }
+        Show-Header
+        $items = @(Get-Content $StateFile -Raw | ConvertFrom-Json)
+        [array]::Reverse($items)
+        foreach ($i in $items) {
+            try {
+                switch ($i.Kind) {
+                    'reg' { if ($i.Existed) { New-ItemProperty -Path $i.Path -Name $i.Name -Value $i.Old -PropertyType DWord -Force | Out-Null }
+                            else { Remove-ItemProperty -Path $i.Path -Name $i.Name -ErrorAction SilentlyContinue } }
+                    'svc' { $m = @{ Auto = 'Automatic'; Manual = 'Manual'; Disabled = 'Disabled' }[$i.Old]; if ($m) { Set-Service -Name $i.Name -StartupType $m } }
+                    'task' { Enable-ScheduledTask -TaskPath $i.Path -TaskName $i.Name | Out-Null }
+                }
+                Write-Host "      restored  $($i.Kind) $($i.Name)" -ForegroundColor DarkGray
+            } catch { Write-Host "      fail      $($i.Kind) $($i.Name): $($_.Exception.Message)" -ForegroundColor Yellow }
+        }
+        Rename-Item $StateFile ("restored-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
+        Write-Host ''
+        Write-Host '   Restored. Removed apps (and Copilot) can be reinstalled from Microsoft Store. Restart the computer.' -ForegroundColor Green
+        Read-Host '   Press Enter' | Out-Null
+    }
+
+    # ---------- Main loop ----------
+    while ($true) {
+        Show-Menu
+        $k = (Read-Host '   Choose').Trim().ToUpper()
+        if ($k -match '^[1-9]$' -and [int]$k -le $Cats.Count) { $Cats[[int]$k - 1].On = -not $Cats[[int]$k - 1].On; continue }
+        switch ($k) {
+            'A' { $Cats | ForEach-Object { $_.On = $true } }
+            'N' { $Cats | ForEach-Object { $_.On = $false } }
+            'P' { Invoke-Preview }
+            'C' { Invoke-Clean }
+            'R' { Invoke-Restore }
+            'Q' { Clear-Host; return }
+        }
+    }
+}
+
+Start-CleanWin
