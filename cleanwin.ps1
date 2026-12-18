@@ -23,18 +23,10 @@ function Start-CleanWin {
 
     $build = [Environment]::OSVersion.Version.Build
     $osName = if ($build -ge 22000) { 'Windows 11' } else { 'Windows 10' }
-    $edition = (Get-CimInstance Win32_OperatingSystem).Caption
-    $isHome = $edition -match 'Home'
-    $StartPinsJson = (@{ applyOnce = $true; pinnedList = @(
-        @{ desktopAppId = 'MSEdge' }, @{ desktopAppId = 'Microsoft.Windows.Explorer' },
-        @{ packagedAppId = 'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel' },
-        @{ packagedAppId = 'Microsoft.WindowsStore_8wekyb3d8bbwe!App' },
-        @{ packagedAppId = 'Microsoft.OutlookForWindows_8wekyb3d8bbwe!Microsoft.OutlookforWindows' },
-        @{ packagedAppId = 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
-        @{ packagedAppId = 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' },
-        @{ packagedAppId = 'Microsoft.Paint_8wekyb3d8bbwe!App' },
-        @{ packagedAppId = 'Microsoft.ScreenSketch_8wekyb3d8bbwe!App' }
-    ) } | ConvertTo-Json -Compress -Depth 4)
+    $isWin11 = [Environment]::OSVersion.Version.Build -ge 22000
+    # Empty Start layout (no pins). From Win11Debloat by Raphire, MIT License: github.com/Raphire/Win11Debloat
+    $EmptyStartBin = '4nrhSwH8TRucAIEL3m5RhU5aX0cAW7FJilySr5CE+V6aoBj7A+HZAaADAABc9u55LN8F4borYyXEGl8Q5+RZ+qERszeqUhhZXDvcjTF6rgdprauITLqPgMVMbSZbRsLN/O5uMjSLEr6nWYIwsMJkZMnZyZrhR3PugUhUKOYDqwySCY6/CPkL/Ooz/5j2R2hwWRGqc7ZsJxDFM1DWofjUiGjDUny+Y8UjowknQVaPYao0PC4bygKEbeZqCqRvSgPalSc53OFqCh2FHydzl09fChaos385QvF40EDEgSO8U9/dntAeNULwuuZBi7BkWSIOmWN1l4e+TZbtSJXwn+EINAJhRHyCSNeku21dsw+cMoLorMKnRmhJMLvE+CCdgNKIaPo/Krizva1+bMsI8bSkV/CxaCTLXodb/NuBYCsIHY1sTvbwSBRNMPvccw43RJCUKZRkBLkCVfW24ANbLfHXofHDMLxxFNUpBPSgzGHnueHknECcf6J4HCFBqzvSH1TjQ3S6J8tq2yaQ+jFNkxGRMushdXNNiTNjDFYMJNvgRL2lu63NPE+Cxy+IKC1NdKLweFdOGZr2mvKAw7t/fxmCTieUgLkegDomZbHL6anjy4SkjSCnfTBUNtxc0X3VJiha4wq/ArRrTtVnzcUcX+CI4BNTicx+X2eXugI+EHKjgaQS7fXHqQGEUMUeHMCXlgWUZ5kE3LFTjVifyVIGqYNDuqt7T9l7DWByiuRariySa7tiN1gA2ALKYlRsjsQL7xpxHnT1hi/9b+UuyC46cYQaDUcKDc4BGReJP2gDIyZfudLpgUPc7YfH9doiMcWimSylbKFtsI3Mfo0HONxet5XjzjDoziduYk2dFoFfz19uaRcOHtASKzaGdtk6RC+Tm4BbU/7PlbvHEKJZ720AxOQkzU9U8RWAHHsPUVfWzYoQc2dN8OQ/JlUAqe8+PI05ST4m3LoUpBKB+oU0H84aet5etGpIi4CthvazGencFObWJWNRzxk9BXIX2YoAdXB8b7JFwlxVdhgzZK0zkkrzSSmX9iJcNoi6Tp+RtnljzLTAv6xh8gwytIW5F2e5sVh7aiqo4sji0aE+ToqyNPV7eE9Idi2ZNeEbnJ9LX127uOl5jB280hs0caXLUrYiR15+Y31wtlD8JVeTDxDDac6v+e3C4VX+28mg9bYQ7NGYXZc7yZANC/nWTn+/hkTZUvR0gi+PUz4o/DSdKzbvVCAlqdjArcKkWW4r/WKUSLskoOKRPxdNLPVBl2S6blje4LvBzulpeHWubXWfCW4ILuOI'
+    $PinDir = 'AppData\Local\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState'
     $CDM = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
     $ADV = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 
@@ -73,11 +65,8 @@ function Start-CleanWin {
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.Suggested', 'Enabled', 0)
             ) }
         [pscustomobject]@{ Name = 'Reset Start pins'; On = $false
-            Info = 'Replaces ALL pinned icons (ads included) with a clean set: Edge, Explorer, Settings, Store, Outlook, Notepad, Calculator, Paint, Snipping Tool. Your own pins are lost. Pro/Enterprise only. Best on new PCs.'
-            Steps = @(
-                @('R', 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Start', 'ConfigureStartPins', $StartPinsJson, 'String', 'pro'),
-                @('R', 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Start', 'ConfigureStartPins_ProviderSet', 1, 'DWord', 'pro')
-            ) }
+            Info = 'Windows 11: removes ALL pinned Start icons (ads like WhatsApp, LinkedIn, Adobe included) for every user and new accounts. Your own pins go too. Any edition.'
+            Steps = @(, @('P', 'pins')) }
         [pscustomobject]@{ Name = 'Web results in Start search'; On = $true
             Info = 'Bing results and "search highlights" in the Start menu search'
             Steps = @(
@@ -169,11 +158,21 @@ function Start-CleanWin {
         @{ Exists = $true; Value = $p.$name }
     }
 
+    function Get-PinFiles {
+        $dirs = @(Get-ChildItem "$env:SystemDrive\Users\*\$PinDir" -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
+        $dirs += "$env:SystemDrive\Users\Default\$PinDir"
+        $dirs | Select-Object -Unique | ForEach-Object { Join-Path $_ 'start2.bin' }
+    }
+    function Get-EmptyHash {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        ($sha.ComputeHash([Convert]::FromBase64String($EmptyStartBin)) | ForEach-Object { $_.ToString('X2') }) -join ''
+    }
+
     function Get-Plan($cat) {
         # returns only the steps that would actually change something
         foreach ($s in $cat.Steps) {
             switch ($s[0]) {
-                'R' { if ($s.Count -gt 5 -and $s[5] -eq 'pro' -and $isHome) { continue }
+                'R' {  
                       $c = Get-RegValue $s[1] $s[2]; if (-not $c.Exists -or "$($c.Value)" -ne "$($s[3])") { , $s } }
                 'S' { $w = Get-CimInstance Win32_Service -Filter "Name='$($s[1])'" -ErrorAction SilentlyContinue
                       if ($w -and $w.StartMode -ne 'Disabled') { , $s } }
@@ -183,6 +182,7 @@ function Start-CleanWin {
                           (Get-Provisioned | Where-Object DisplayName -Like $s[1])) { , $s } }
                 'V' { if (Get-Provisioned | Where-Object DisplayName -Like $s[1]) { , $s } }
                 'X' { , $s }
+                'P' { if ($isWin11) { $h = Get-EmptyHash; if (Get-PinFiles | Where-Object { -not (Test-Path $_) -or (Get-FileHash $_).Hash -ne $h }) { , $s } } }
             }
         }
     }
@@ -215,6 +215,19 @@ function Start-CleanWin {
                 Get-Provisioned | Where-Object DisplayName -Like $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
                 $script:provCache = $null
             }
+            'P' {
+                $bytes = [Convert]::FromBase64String($EmptyStartBin); $files = @()
+                foreach ($f in Get-PinFiles) {
+                    $bak = "$f.cleanwin-bak"
+                    if ((Test-Path $f) -and -not (Test-Path $bak)) { Copy-Item $f $bak -Force }
+                    New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
+                    [IO.File]::WriteAllBytes($f, $bytes); $files += $f
+                }
+                $pol = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Start'
+                Remove-ItemProperty $pol -Name ConfigureStartPins, ConfigureStartPins_ProviderSet -ErrorAction SilentlyContinue
+                Stop-Process -Name StartMenuExperienceHost -Force -ErrorAction SilentlyContinue
+                $state.Add([pscustomobject]@{ Kind = 'pins'; Name = 'start2.bin'; Files = $files })
+            }
             'X' {
                 $limit = (Get-Date).AddDays(-1); $freed = 0
                 foreach ($d in @($env:TEMP, (Join-Path $env:SystemRoot 'Temp'))) {
@@ -235,6 +248,7 @@ function Start-CleanWin {
                   if ($n) { "remove    $($n -join ', ')" } else { "remove    $($s[1])" } }
             'V' { $n = @(Get-Provisioned | Where-Object DisplayName -Like $s[1] | Select-Object -ExpandProperty DisplayName -Unique)
                   "unload    $($n -join ', ') (pre-loaded copy for new accounts; installed apps are kept)" }
+            'P' { "replace   Start pins with an empty layout ($(@(Get-PinFiles).Count) profile(s), backup kept)" }
             'X' { 'delete    temp files older than 1 day' }
         }
     }
@@ -273,7 +287,6 @@ function Start-CleanWin {
 
     function Invoke-Preview {
         Show-Header
-        if ($isHome -and ($Cats | Where-Object { $_.On -and $_.Name -eq 'Reset Start pins' })) { Write-Host "   Reset Start pins does not work on $edition. Unpin ads by hand: right-click > Unpin from Start." -ForegroundColor DarkYellow; Write-Host '' }
         $total = 0
         foreach ($c in $Cats | Where-Object On) {
             $plan = @(Get-Plan $c)
@@ -317,7 +330,6 @@ function Start-CleanWin {
         }
         Restart-Explorer
         Write-Host ''
-        if ($isHome -and ($sel | Where-Object Name -EQ 'Reset Start pins')) { Write-Host "   Reset Start pins skipped: not supported on $edition." -ForegroundColor DarkYellow }
         Write-Host "   Done: $done change(s), $skipped skipped (protected by Windows), $failed failed. Restart needed to finish." -ForegroundColor Green
         $r = Read-Host '   Press Enter to RESTART now (N = later)'
         if ($r -notmatch '^[Nn]') { Restart-Computer -Force }
@@ -337,6 +349,8 @@ function Start-CleanWin {
                             if ($i.Existed) { New-ItemProperty -Path $i.Path -Name $i.Name -Value $i.Old -PropertyType $t -Force | Out-Null }
                             else { Remove-ItemProperty -Path $i.Path -Name $i.Name -ErrorAction SilentlyContinue } }
                     'svc' { $m = @{ Auto = 'Automatic'; Manual = 'Manual'; Disabled = 'Disabled' }[$i.Old]; if ($m) { Set-Service -Name $i.Name -StartupType $m } }
+                    'pins' { foreach ($f in $i.Files) { if (Test-Path "$f.cleanwin-bak") { Copy-Item "$f.cleanwin-bak" $f -Force; Remove-Item "$f.cleanwin-bak" -Force } else { Remove-Item $f -Force -ErrorAction SilentlyContinue } }
+                             Stop-Process -Name StartMenuExperienceHost -Force -ErrorAction SilentlyContinue }
                     'task' { Enable-ScheduledTask -TaskPath $i.Path -TaskName $i.Name | Out-Null }
                 }
                 Write-Host "      restored  $($i.Kind) $($i.Name)" -ForegroundColor DarkGray

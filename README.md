@@ -38,7 +38,7 @@ Ran an older version? Run it again and press **C**: only the missing items are a
 | # | Item | Details |
 |---|---|---|
 | 1 | Ads and suggestions | Start menu suggestions and recent files, the phone panel in Start, the "Learn about this picture" desktop icon, lock screen ads, tips and "get the most out of Windows" screens, auto-installed games, OneDrive and Office ads in Explorer, advertising ID, suggestion notifications |
-| 2 | Reset Start pins (off by default) | Replaces **all** pinned Start icons, including install-on-click ads like WhatsApp, LinkedIn, Adobe Express, with a clean set: Edge, File Explorer, Settings, Store, Outlook, Notepad, Calculator, Paint, Snipping Tool. Your own pins are lost, so use it on new PCs. Applied once: you can pin and unpin freely afterwards. Windows 11 Pro, Enterprise and Education only. Sign out or restart to see it |
+| 2 | Reset Start pins (off by default) | Windows 11, any edition (Home, Pro, Enterprise). Removes **all** pinned Start icons, including install-on-click ads like WhatsApp, LinkedIn, Adobe Express, for every user and for new accounts. Your own pins go too, so use it on new PCs. The old layout is backed up and **R** puts it back. Uses the empty Start layout from [Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT) |
 | 3 | Web results in Start search | Bing results and search highlights |
 | 4 | Widgets and news | Weather and news on the taskbar, Widgets board. On newer Windows 11 these settings are locked, so the Windows Web Experience Pack app is removed (reinstall from Microsoft Store) |
 | 5 | Telemetry | Diagnostic data set to the minimum, DiagTrack, dmwappushservice, RetailDemo and MapsBroker services, customer experience and compatibility tasks, feedback prompts |
@@ -47,7 +47,7 @@ Ran an older version? Run it again and press **C**: only the missing items are a
 | 8 | Bloatware apps | Microsoft extras: Bing News, Bing Weather, Bing Search, Get Help, Tips, Solitaire, People, Feedback Hub, Maps, Mixed Reality Portal, 3D Viewer, Skype, Microsoft 365 hub, Cortana, Clipchamp, Family, Movies & TV, old Mail and Calendar, Dev Home. **Third-party apps you installed (WhatsApp, Spotify, Netflix...) are never removed**; only copies pre-loaded by Windows or the PC maker for new accounts are unloaded |
 | 9 | Temporary files (off by default) | Deletes temp files older than one day |
 
-**Not touched:** Windows Update, Defender, Microsoft Store, search itself, printers, network, Outlook, To Do. Pinned Start icons that are only download shortcuts (for example WhatsApp, LinkedIn, Adobe Express on a new PC) stay unless you select **2**. Windows does not let scripts unpin single icons. On Windows Home, right-click them and choose **Unpin from Start**.
+**Not touched:** Windows Update, Defender, Microsoft Store, search itself, printers, network, Outlook, To Do. Pinned Start icons that are only download shortcuts (for example WhatsApp, LinkedIn, Adobe Express on a new PC) stay unless you select **2**. Windows does not let scripts unpin single icons, so item 2 clears them all.
 
 Lines marked `skip (protected by Windows)` are settings that Windows does not let scripts change. They are not errors.
 
