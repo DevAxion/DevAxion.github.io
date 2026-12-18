@@ -30,7 +30,7 @@ function Start-CleanWin {
     # Each step: R = registry [path, name, value], S = service, T = task [path, name], A = app package, X = scriptblock
     $Cats = @(
         [pscustomobject]@{ Name = 'Ads and suggestions'; On = $true
-            Info = 'Start menu, lock screen, Settings and Explorer ads, tips, auto-installed games'
+            Info = 'Start menu ads and recommendations, phone panel in Start, "Learn about this picture", tips, auto-installed apps'
             Steps = @(
                 @('R', $CDM, 'SubscribedContent-338387Enabled', 0), @('R', $CDM, 'SubscribedContent-338388Enabled', 0),
                 @('R', $CDM, 'SubscribedContent-338389Enabled', 0), @('R', $CDM, 'SubscribedContent-338393Enabled', 0),
@@ -43,6 +43,10 @@ function Start-CleanWin {
                 @('R', $CDM, 'FeatureManagementEnabled', 0),
                 @('R', $ADV, 'ShowSyncProviderNotifications', 0), @('R', $ADV, 'Start_IrisRecommendations', 0),
                 @('R', $ADV, 'Start_AccountNotifications', 0),
+                @('R', $ADV, 'Start_TrackDocs', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Start\Companions\Microsoft.YourPhone_8wekyb3d8bbwe', 'IsEnabled', 0),
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1),
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\CloudContent', 'DisableSpotlightCollectionOnDesktop', 1),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', 'ScoobeSystemSettingEnabled', 0),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', 'Enabled', 0),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy', 'TailoredExperiencesWithDiagnosticDataEnabled', 0),
@@ -63,11 +67,12 @@ function Start-CleanWin {
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search', 'EnableDynamicContentInWSB', 0)
             ) }
         [pscustomobject]@{ Name = 'Widgets and news'; On = $true
-            Info = 'Widgets board (Windows 11), News and Interests on the taskbar (Windows 10)'
+            Info = 'Weather and news on the taskbar, Widgets board'
             Steps = @(
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh', 'AllowNewsAndInterests', 0),
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds', 'EnableFeeds', 0),
-                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds', 'ShellFeedsTaskbarViewMode', 2)
+                @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds', 'ShellFeedsTaskbarViewMode', 2),
+                @('R', $ADV, 'TaskbarDa', 0)
             ) }
         [pscustomobject]@{ Name = 'Telemetry'; On = $true
             Info = 'Diagnostic data to the minimum, tracking services and background tasks, feedback prompts'
@@ -107,7 +112,7 @@ function Start-CleanWin {
                 @('A', 'Microsoft.Copilot')
             ) }
         [pscustomobject]@{ Name = 'Bloatware apps'; On = $true
-            Info = 'TikTok, Candy Crush, Solitaire, Bing News and Weather, Clipchamp, Skype and more. Outlook, To Do, Store stay.'
+            Info = 'WhatsApp, LinkedIn, Adobe Express, TikTok, Candy Crush, Solitaire, Bing News, Clipchamp and more. Outlook, Store stay.'
             Steps = @(
                 'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
                 'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.People', 'Microsoft.WindowsFeedbackHub', 'Microsoft.WindowsMaps',
@@ -115,7 +120,8 @@ function Start-CleanWin {
                 'Microsoft.549981C3F5F10', 'Clipchamp.Clipchamp', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.ZuneVideo',
                 'Microsoft.WindowsCommunicationsApps', 'Microsoft.Windows.DevHome', 'king.com.CandyCrushSaga',
                 'king.com.CandyCrushSodaSaga', 'SpotifyAB.SpotifyMusic', 'Disney.37853FA22FAF4', 'BytedancePte.Ltd.TikTok',
-                'Facebook.Facebook', 'Facebook.Instagram', 'AmazonVideo.PrimeVideo'
+                'Facebook.Facebook', 'Facebook.Instagram', 'AmazonVideo.PrimeVideo',
+                '*WhatsApp*', '*LinkedIn*', '*AdobeExpress*', '*CreativeCloudExpress*', '*Picsart*', '*Netflix*'
             ) | ForEach-Object { , @('A', $_) } }
         [pscustomobject]@{ Name = 'Temporary files'; On = $false
             Info = 'Deletes temp files older than 1 day (user and Windows temp). Cannot be undone, nothing important is kept there.'
@@ -147,7 +153,7 @@ function Start-CleanWin {
                 'T' { $t = Get-ScheduledTask -TaskPath $s[1] -TaskName $s[2] -ErrorAction SilentlyContinue
                       if ($t -and $t.State -ne 'Disabled') { , $s } }
                 'A' { if ((Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue) -or
-                          (Get-Provisioned | Where-Object DisplayName -EQ $s[1])) { , $s } }
+                          (Get-Provisioned | Where-Object DisplayName -Like $s[1])) { , $s } }
                 'X' { , $s }
             }
         }
@@ -173,7 +179,7 @@ function Start-CleanWin {
             }
             'A' {
                 Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction Stop
-                Get-Provisioned | Where-Object DisplayName -EQ $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
+                Get-Provisioned | Where-Object DisplayName -Like $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
                 $script:provCache = $null
             }
             'X' {
@@ -192,9 +198,17 @@ function Start-CleanWin {
             'R' { "registry  $($s[1])\$($s[2]) = $($s[3])" }
             'S' { "service   $($s[1]) -> disabled" }
             'T' { "task      $($s[1])$($s[2]) -> disabled" }
-            'A' { "remove    $($s[1])" }
+            'A' { $n = @(Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique)
+                  if ($n) { "remove    $($n -join ', ')" } else { "remove    $($s[1])" } }
             'X' { 'delete    temp files older than 1 day' }
         }
+    }
+
+    function Restart-Explorer {
+        Write-Host '   Restarting Explorer (the taskbar will blink)...' -ForegroundColor DarkGray
+        Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+        if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
     }
 
     function Show-Header {
@@ -218,7 +232,7 @@ function Start-CleanWin {
         Write-Host ''
         Write-Host '   1-8 select / unselect    A all    N none' -ForegroundColor Yellow
         Write-Host '   P  preview    C  CLEAN    R  restore previous state    Q  quit' -ForegroundColor Yellow
-        if (Test-Path $StateFile) { Write-Host '   (CleanWin was already applied on this PC. Use R to undo it.)' -ForegroundColor DarkYellow }
+        if (Test-Path $StateFile) { Write-Host '   CleanWin was already applied here. C adds only what is still missing, R undoes everything.' -ForegroundColor DarkYellow }
         Write-Host ''
     }
 
@@ -239,10 +253,6 @@ function Start-CleanWin {
     function Invoke-Clean {
         $sel = @($Cats | Where-Object On)
         if (-not $sel) { Read-Host '   Nothing selected. Press Enter' | Out-Null; return }
-        if (Test-Path $StateFile) {
-            Write-Host '   CleanWin was already applied. Restore first (R), then clean again.' -ForegroundColor Yellow
-            Read-Host '   Press Enter' | Out-Null; return
-        }
         $ok = Read-Host '   Apply the selected items? (Y/N)'
         if ($ok -notmatch '^[Yy]') { return }
         Show-Header
@@ -260,7 +270,12 @@ function Start-CleanWin {
                 catch { $failed++; Write-Host ("      fail  {0}: {1}" -f (Get-StepText $s), $_.Exception.Message) -ForegroundColor Yellow }
             }
         }
-        if ($state.Count) { $state | ConvertTo-Json -Depth 4 | Set-Content -Path $StateFile -Encoding UTF8 }
+        if ($state.Count) {
+            $all = @()
+            if (Test-Path $StateFile) { $all = @(Get-Content $StateFile -Raw | ConvertFrom-Json) }
+            @($all) + @($state) | ConvertTo-Json -Depth 4 | Set-Content -Path $StateFile -Encoding UTF8
+        }
+        Restart-Explorer
         Write-Host ''
         Write-Host "   Done: $done change(s), $failed failed. Restart the computer to finish." -ForegroundColor Green
         Read-Host '   Press Enter' | Out-Null
@@ -284,6 +299,7 @@ function Start-CleanWin {
                 Write-Host "      restored  $($i.Kind) $($i.Name)" -ForegroundColor DarkGray
             } catch { Write-Host "      fail      $($i.Kind) $($i.Name): $($_.Exception.Message)" -ForegroundColor Yellow }
         }
+        Restart-Explorer
         Rename-Item $StateFile ("restored-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
         Write-Host ''
         Write-Host '   Restored. Removed apps (and Copilot) can be reinstalled from Microsoft Store. Restart the computer.' -ForegroundColor Green

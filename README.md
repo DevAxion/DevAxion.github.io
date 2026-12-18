@@ -28,22 +28,26 @@ If PowerShell is not running as administrator, CleanWin asks for permission and 
 P  preview    C  CLEAN    R  restore previous state    Q  quit
 ```
 
-Press a number to select or unselect, **P** to see exactly what will change, **C** to clean. Restart the computer afterwards.
+Press a number to select or unselect, **P** to see exactly what will change, **C** to clean. Explorer restarts by itself; restart the computer to finish.
+
+Ran an older version? Run it again and press **C**: only the missing items are added.
+
+Use WhatsApp on this PC? Unselect **7** first, or reinstall WhatsApp from Microsoft Store afterwards.
 
 ## What it turns off
 
 | # | Item | Details |
 |---|---|---|
-| 1 | Ads and suggestions | Start menu suggestions, lock screen ads, tips and "get the most out of Windows" screens, auto-installed games, OneDrive and Office ads in Explorer, advertising ID, suggestion notifications |
+| 1 | Ads and suggestions | Start menu suggestions and recent files, the phone panel in Start, the "Learn about this picture" desktop icon, lock screen ads, tips and "get the most out of Windows" screens, auto-installed games, OneDrive and Office ads in Explorer, advertising ID, suggestion notifications |
 | 2 | Web results in Start search | Bing results and search highlights |
-| 3 | Widgets and news | Widgets board (Windows 11), News and Interests (Windows 10) |
+| 3 | Widgets and news | Weather and news on the taskbar, Widgets board |
 | 4 | Telemetry | Diagnostic data set to the minimum, DiagTrack, dmwappushservice, RetailDemo and MapsBroker services, customer experience and compatibility tasks, feedback prompts |
 | 5 | Activity history and Recall | Activity history, Recall screenshots |
 | 6 | Copilot | Turns Copilot off and removes the app. Reinstall it from Microsoft Store when needed |
-| 7 | Bloatware apps | Bing News, Bing Weather, Bing Search, Get Help, Tips, Solitaire, People, Feedback Hub, Maps, Mixed Reality Portal, 3D Viewer, Skype, Microsoft 365 hub, Cortana, Clipchamp, Family, Movies & TV, old Mail and Calendar, Dev Home, Candy Crush, Spotify, Disney+, TikTok, Facebook, Instagram, Prime Video |
+| 7 | Bloatware apps | **WhatsApp**, LinkedIn, Adobe Express, Picsart, Netflix, Bing News, Bing Weather, Bing Search, Get Help, Tips, Solitaire, People, Feedback Hub, Maps, Mixed Reality Portal, 3D Viewer, Skype, Microsoft 365 hub, Cortana, Clipchamp, Family, Movies & TV, old Mail and Calendar, Dev Home, Candy Crush, Spotify, Disney+, TikTok, Facebook, Instagram, Prime Video |
 | 8 | Temporary files (off by default) | Deletes temp files older than one day |
 
-**Not touched:** Windows Update, Defender, Microsoft Store, search itself, printers, network, Outlook, To Do.
+**Not touched:** Windows Update, Defender, Microsoft Store, search itself, printers, network, Outlook, To Do. Pinned Start icons that are only shortcuts stay: right-click and choose Unpin.
 
 ## Undo
 
