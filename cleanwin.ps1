@@ -318,8 +318,9 @@ function Start-CleanWin {
         Restart-Explorer
         Write-Host ''
         if ($isHome -and ($sel | Where-Object Name -EQ 'Reset Start pins')) { Write-Host "   Reset Start pins skipped: not supported on $edition." -ForegroundColor DarkYellow }
-        Write-Host "   Done: $done change(s), $skipped skipped (protected by Windows), $failed failed. Restart the computer to finish." -ForegroundColor Green
-        Read-Host '   Press Enter' | Out-Null
+        Write-Host "   Done: $done change(s), $skipped skipped (protected by Windows), $failed failed. Restart needed to finish." -ForegroundColor Green
+        $r = Read-Host '   Press Enter to RESTART now (N = later)'
+        if ($r -notmatch '^[Nn]') { Restart-Computer -Force }
     }
 
     function Invoke-Restore {
@@ -344,8 +345,9 @@ function Start-CleanWin {
         Restart-Explorer
         Rename-Item $StateFile ("restored-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
         Write-Host ''
-        Write-Host '   Restored. Removed apps (and Copilot) can be reinstalled from Microsoft Store. Restart the computer.' -ForegroundColor Green
-        Read-Host '   Press Enter' | Out-Null
+        Write-Host '   Restored. Removed apps (and Copilot) can be reinstalled from Microsoft Store. Restart needed.' -ForegroundColor Green
+        $r = Read-Host '   Press Enter to RESTART now (N = later)'
+        if ($r -notmatch '^[Nn]') { Restart-Computer -Force }
     }
 
     # ---------- Main loop ----------
