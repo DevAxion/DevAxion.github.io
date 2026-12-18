@@ -44,6 +44,8 @@ function Start-CleanWin {
                 @('R', $ADV, 'ShowSyncProviderNotifications', 0), @('R', $ADV, 'Start_IrisRecommendations', 0),
                 @('R', $ADV, 'Start_AccountNotifications', 0),
                 @('R', $ADV, 'Start_TrackDocs', 0),
+                @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer', 'HideRecentlyAddedApps', 1),
+                @('R', 'HKCU:\Software\Policies\Microsoft\Windows\Explorer', 'HideRecentlyAddedApps', 1),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Start\Companions\Microsoft.YourPhone_8wekyb3d8bbwe', 'IsEnabled', 0),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel', '{2cc5ca98-6485-489a-920e-b3e88a6ccce3}', 1),
                 @('R', 'HKCU:\Software\Policies\Microsoft\Windows\CloudContent', 'DisableSpotlightCollectionOnDesktop', 1),
@@ -67,12 +69,13 @@ function Start-CleanWin {
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search', 'EnableDynamicContentInWSB', 0)
             ) }
         [pscustomobject]@{ Name = 'Widgets and news'; On = $true
-            Info = 'Weather and news on the taskbar, Widgets board'
+            Info = 'Weather and news on the taskbar, Widgets board (removes Windows Web Experience Pack)'
             Steps = @(
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh', 'AllowNewsAndInterests', 0),
                 @('R', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds', 'EnableFeeds', 0),
                 @('R', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds', 'ShellFeedsTaskbarViewMode', 2),
-                @('R', $ADV, 'TaskbarDa', 0)
+                @('R', $ADV, 'TaskbarDa', 0),
+                @('A', 'MicrosoftWindows.Client.WebExperience')
             ) }
         [pscustomobject]@{ Name = 'Telemetry'; On = $true
             Info = 'Diagnostic data to the minimum, tracking services and background tasks, feedback prompts'
@@ -163,19 +166,19 @@ function Start-CleanWin {
         switch ($s[0]) {
             'R' {
                 $c = Get-RegValue $s[1] $s[2]
-                $state.Add([pscustomobject]@{ Kind = 'reg'; Path = $s[1]; Name = $s[2]; Existed = $c.Exists; Old = $c.Value })
                 if (-not (Test-Path $s[1])) { New-Item -Path $s[1] -Force | Out-Null }
                 New-ItemProperty -Path $s[1] -Name $s[2] -Value $s[3] -PropertyType DWord -Force | Out-Null
+                $state.Add([pscustomobject]@{ Kind = 'reg'; Path = $s[1]; Name = $s[2]; Existed = $c.Exists; Old = $c.Value })
             }
             'S' {
                 $w = Get-CimInstance Win32_Service -Filter "Name='$($s[1])'"
-                $state.Add([pscustomobject]@{ Kind = 'svc'; Name = $s[1]; Old = $w.StartMode })
                 Stop-Service -Name $s[1] -Force -ErrorAction SilentlyContinue
                 Set-Service -Name $s[1] -StartupType Disabled
+                $state.Add([pscustomobject]@{ Kind = 'svc'; Name = $s[1]; Old = $w.StartMode })
             }
             'T' {
-                $state.Add([pscustomobject]@{ Kind = 'task'; Path = $s[1]; Name = $s[2] })
                 Disable-ScheduledTask -TaskPath $s[1] -TaskName $s[2] | Out-Null
+                $state.Add([pscustomobject]@{ Kind = 'task'; Path = $s[1]; Name = $s[2] })
             }
             'A' {
                 Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction Stop
@@ -262,12 +265,16 @@ function Start-CleanWin {
             Write-Host '   Creating a restore point...' -ForegroundColor DarkGray
             Checkpoint-Computer -Description 'CleanWin' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue
         } catch { Write-Host '   Restore point skipped (Windows allows one per 24 hours).' -ForegroundColor DarkYellow }
-        $done = 0; $failed = 0
+        $done = 0; $failed = 0; $skipped = 0
         foreach ($c in $sel) {
             Write-Host "   $($c.Name)" -ForegroundColor White
             foreach ($s in @(Get-Plan $c)) {
                 try { Invoke-Step $s; $done++; Write-Host ("      ok    {0}" -f (Get-StepText $s)) -ForegroundColor DarkGray }
-                catch { $failed++; Write-Host ("      fail  {0}: {1}" -f (Get-StepText $s), $_.Exception.Message) -ForegroundColor Yellow }
+                catch {
+                    if ($_.Exception -is [UnauthorizedAccessException] -or $_.Exception.Message -match 'unauthorized') {
+                        $skipped++; Write-Host ("      skip  {0} (protected by Windows)" -f (Get-StepText $s)) -ForegroundColor DarkGray
+                    } else { $failed++; Write-Host ("      fail  {0}: {1}" -f (Get-StepText $s), $_.Exception.Message) -ForegroundColor Yellow }
+                }
             }
         }
         if ($state.Count) {
@@ -277,7 +284,7 @@ function Start-CleanWin {
         }
         Restart-Explorer
         Write-Host ''
-        Write-Host "   Done: $done change(s), $failed failed. Restart the computer to finish." -ForegroundColor Green
+        Write-Host "   Done: $done change(s), $skipped skipped (protected by Windows), $failed failed. Restart the computer to finish." -ForegroundColor Green
         Read-Host '   Press Enter' | Out-Null
     }
 
