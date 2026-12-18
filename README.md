@@ -37,7 +37,7 @@ Ran an older version? Run it again and press **C**: only the missing items are a
 
 | # | Item | Details |
 |---|---|---|
-| 1 | Ads and suggestions | Start menu suggestions and recent files, the phone panel in Start, the "Learn about this picture" desktop icon, lock screen ads, tips and "get the most out of Windows" screens, auto-installed games, OneDrive and Office ads in Explorer, advertising ID, suggestion notifications |
+| 1 | Ads and suggestions | Start menu suggestions and recent files, the phone panel in Start, the "Learn about this picture" desktop icon, lock screen ads, tips and "get the most out of Windows" screens, auto-installed games, OneDrive and Office ads in Explorer, advertising ID, suggestion notifications Also hides the Recent / Recommended section in Start (recent files and apps). |
 | 2 | Reset Start pins (off by default) | Windows 11, any edition (Home, Pro, Enterprise). Removes **all** pinned Start icons, including install-on-click ads like WhatsApp, LinkedIn, Adobe Express, for every user and for new accounts. Your own pins go too, so use it on new PCs. The old layout is backed up and **R** puts it back. Uses the empty Start layout from [Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT) |
 | 3 | Web results in Start search | Bing results and search highlights |
 | 4 | Widgets and news | Weather and news on the taskbar, Widgets board. On newer Windows 11 these settings are locked, so the Windows Web Experience Pack app is removed (reinstall from Microsoft Store) |
