@@ -115,21 +115,26 @@ function Start-CleanWin {
                 @('A', 'Microsoft.Copilot')
             ) }
         [pscustomobject]@{ Name = 'Bloatware apps'; On = $true
-            Info = 'WhatsApp, LinkedIn, Adobe Express, TikTok, Candy Crush, Solitaire, Bing News, Clipchamp and more. Outlook, Store stay.'
+            Info = 'Microsoft extras: Bing News, Solitaire, Tips, Clipchamp, Skype and more. Apps you installed yourself (WhatsApp, Spotify...) are kept.'
             Steps = @(
                 'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
                 'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.People', 'Microsoft.WindowsFeedbackHub', 'Microsoft.WindowsMaps',
                 'Microsoft.MixedReality.Portal', 'Microsoft.Microsoft3DViewer', 'Microsoft.SkypeApp', 'Microsoft.MicrosoftOfficeHub',
                 'Microsoft.549981C3F5F10', 'Clipchamp.Clipchamp', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.ZuneVideo',
-                'Microsoft.WindowsCommunicationsApps', 'Microsoft.Windows.DevHome', 'king.com.CandyCrushSaga',
-                'king.com.CandyCrushSodaSaga', 'SpotifyAB.SpotifyMusic', 'Disney.37853FA22FAF4', 'BytedancePte.Ltd.TikTok',
-                'Facebook.Facebook', 'Facebook.Instagram', 'AmazonVideo.PrimeVideo',
-                '*WhatsApp*', '*LinkedIn*', '*AdobeExpress*', '*CreativeCloudExpress*', '*Picsart*', '*Netflix*'
-            ) | ForEach-Object { , @('A', $_) } }
+                'Microsoft.WindowsCommunicationsApps', 'Microsoft.Windows.DevHome'
+            ) | ForEach-Object { , @('A', $_) }
+            # Third-party apps: only the copy that Windows or the PC maker pre-loaded for new accounts is removed.
+            # Apps a user has installed are never touched.
+            Steps2 = @(
+                '*CandyCrush*', '*Spotify*', 'Disney.37853FA22FAF4', '*TikTok*', 'Facebook.Facebook', 'Facebook.Instagram',
+                '*PrimeVideo*', '*WhatsApp*', '*LinkedIn*', '*AdobeExpress*', '*CreativeCloudExpress*', '*Picsart*', '*Netflix*'
+            ) | ForEach-Object { , @('V', $_) } }
         [pscustomobject]@{ Name = 'Temporary files'; On = $false
             Info = 'Deletes temp files older than 1 day (user and Windows temp). Cannot be undone, nothing important is kept there.'
             Steps = @(, @('X', 'temp')) }
     )
+
+    foreach ($c in $Cats) { if ($c.PSObject.Properties['Steps2']) { $c.Steps = @($c.Steps) + @($c.Steps2) } }
 
     # ---------- Helpers ----------
     $state = [System.Collections.Generic.List[object]]::new()
@@ -157,6 +162,7 @@ function Start-CleanWin {
                       if ($t -and $t.State -ne 'Disabled') { , $s } }
                 'A' { if ((Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue) -or
                           (Get-Provisioned | Where-Object DisplayName -Like $s[1])) { , $s } }
+                'V' { if (Get-Provisioned | Where-Object DisplayName -Like $s[1]) { , $s } }
                 'X' { , $s }
             }
         }
@@ -185,6 +191,10 @@ function Start-CleanWin {
                 Get-Provisioned | Where-Object DisplayName -Like $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
                 $script:provCache = $null
             }
+            'V' {
+                Get-Provisioned | Where-Object DisplayName -Like $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
+                $script:provCache = $null
+            }
             'X' {
                 $limit = (Get-Date).AddDays(-1); $freed = 0
                 foreach ($d in @($env:TEMP, (Join-Path $env:SystemRoot 'Temp'))) {
@@ -203,6 +213,8 @@ function Start-CleanWin {
             'T' { "task      $($s[1])$($s[2]) -> disabled" }
             'A' { $n = @(Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique)
                   if ($n) { "remove    $($n -join ', ')" } else { "remove    $($s[1])" } }
+            'V' { $n = @(Get-Provisioned | Where-Object DisplayName -Like $s[1] | Select-Object -ExpandProperty DisplayName -Unique)
+                  "unload    $($n -join ', ') (pre-loaded copy for new accounts; installed apps are kept)" }
             'X' { 'delete    temp files older than 1 day' }
         }
     }

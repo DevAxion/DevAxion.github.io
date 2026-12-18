@@ -32,8 +32,6 @@ Press a number to select or unselect, **P** to see exactly what will change, **C
 
 Ran an older version? Run it again and press **C**: only the missing items are added.
 
-Use WhatsApp on this PC? Unselect **7** first, or reinstall WhatsApp from Microsoft Store afterwards.
-
 ## What it turns off
 
 | # | Item | Details |
@@ -44,7 +42,7 @@ Use WhatsApp on this PC? Unselect **7** first, or reinstall WhatsApp from Micros
 | 4 | Telemetry | Diagnostic data set to the minimum, DiagTrack, dmwappushservice, RetailDemo and MapsBroker services, customer experience and compatibility tasks, feedback prompts |
 | 5 | Activity history and Recall | Activity history, Recall screenshots |
 | 6 | Copilot | Turns Copilot off and removes the app. Reinstall it from Microsoft Store when needed |
-| 7 | Bloatware apps | **WhatsApp**, LinkedIn, Adobe Express, Picsart, Netflix, Bing News, Bing Weather, Bing Search, Get Help, Tips, Solitaire, People, Feedback Hub, Maps, Mixed Reality Portal, 3D Viewer, Skype, Microsoft 365 hub, Cortana, Clipchamp, Family, Movies & TV, old Mail and Calendar, Dev Home, Candy Crush, Spotify, Disney+, TikTok, Facebook, Instagram, Prime Video |
+| 7 | Bloatware apps | Microsoft extras: Bing News, Bing Weather, Bing Search, Get Help, Tips, Solitaire, People, Feedback Hub, Maps, Mixed Reality Portal, 3D Viewer, Skype, Microsoft 365 hub, Cortana, Clipchamp, Family, Movies & TV, old Mail and Calendar, Dev Home. **Third-party apps you installed (WhatsApp, Spotify, Netflix...) are never removed**; only copies pre-loaded by Windows or the PC maker for new accounts are unloaded |
 | 8 | Temporary files (off by default) | Deletes temp files older than one day |
 
 **Not touched:** Windows Update, Defender, Microsoft Store, search itself, printers, network, Outlook, To Do. Pinned Start icons that are only download shortcuts (for example WhatsApp, LinkedIn, Adobe Express on a new PC) stay: right-click and choose **Unpin from Start**.
