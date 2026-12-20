@@ -161,6 +161,25 @@ function Start-CleanWin {
         @{ Exists = $true; Value = $p.$name }
     }
 
+    # Windows PowerShell 5.1 returns a JSON array as one object, so the entries are unrolled here.
+    # Older versions could also save earlier entries nested as { value, Count }: those are unrolled too.
+    function Expand-State($node) {
+        foreach ($i in $node) {
+            if ($null -eq $i) { continue }
+            if ($i -is [array]) { Expand-State $i }
+            elseif ($i.PSObject.Properties['Kind']) { $i }
+            elseif ($i.PSObject.Properties['value']) { Expand-State $i.value }
+        }
+    }
+    function Read-State {
+        if (-not (Test-Path $StateFile)) { return }
+        $json = Get-Content $StateFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        Expand-State $json
+    }
+    function Save-State($entries) {
+        ConvertTo-Json -InputObject @($entries) -Depth 4 | Set-Content -Path $StateFile -Encoding UTF8
+    }
+
     function Get-PinFiles {
         $dirs = @(Get-ChildItem "$env:SystemDrive\Users\*\$PinDir" -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
         $dirs += "$env:SystemDrive\Users\Default\$PinDir"
@@ -327,9 +346,8 @@ function Start-CleanWin {
             }
         }
         if ($state.Count) {
-            $all = @()
-            if (Test-Path $StateFile) { $all = @(Get-Content $StateFile -Raw | ConvertFrom-Json) }
-            @($all) + @($state) | ConvertTo-Json -Depth 4 | Set-Content -Path $StateFile -Encoding UTF8
+            Save-State (@(Read-State) + $state.ToArray())
+            $state.Clear()
         }
         Restart-Explorer
         Write-Host ''
@@ -343,8 +361,10 @@ function Start-CleanWin {
         $ok = Read-Host '   Put all changed settings back? (Y/N)'
         if ($ok -notmatch '^[Yy]') { return }
         Show-Header
-        $items = @(Get-Content $StateFile -Raw | ConvertFrom-Json)
+        $items = @(Read-State)
+        if (-not $items.Count) { Read-Host "   No saved settings could be read from $StateFile. Nothing was changed. Press Enter" | Out-Null; return }
         [array]::Reverse($items)
+        $failed = @()
         foreach ($i in $items) {
             try {
                 switch ($i.Kind) {
@@ -357,12 +377,18 @@ function Start-CleanWin {
                     'task' { Enable-ScheduledTask -TaskPath $i.Path -TaskName $i.Name | Out-Null }
                 }
                 Write-Host "      restored  $($i.Kind) $($i.Name)" -ForegroundColor DarkGray
-            } catch { Write-Host "      fail      $($i.Kind) $($i.Name): $($_.Exception.Message)" -ForegroundColor Yellow }
+            } catch { $failed += $i; Write-Host "      fail      $($i.Kind) $($i.Name): $($_.Exception.Message)" -ForegroundColor Yellow }
         }
         Restart-Explorer
         Rename-Item $StateFile ("restored-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
         Write-Host ''
-        Write-Host '   Restored. Removed apps (and Copilot) can be reinstalled from Microsoft Store. Restart needed.' -ForegroundColor Green
+        if ($failed.Count) {
+            # keep what is still not restored, in the original order, so R can be run again
+            [array]::Reverse($failed)
+            Save-State $failed
+            Write-Host "   $($failed.Count) of $($items.Count) setting(s) could not be restored. They are still saved: restart and press R again." -ForegroundColor Yellow
+        }
+        Write-Host "   Restored $($items.Count - $failed.Count) setting(s). Removed apps (and Copilot) can be reinstalled from Microsoft Store. Restart needed." -ForegroundColor Green
         $r = Read-Host '   Press Enter to RESTART now (N = later)'
         if ($r -notmatch '^[Nn]') { Restart-Computer -Force }
     }
