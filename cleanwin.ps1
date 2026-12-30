@@ -177,7 +177,32 @@ function Start-CleanWin {
         Expand-State $json
     }
     function Save-State($entries) {
-        ConvertTo-Json -InputObject @($entries) -Depth 4 | Set-Content -Path $StateFile -Encoding UTF8
+        # written to a second file first, so an interrupted save never damages the existing one
+        # tried again after a short wait: antivirus can lock a new file for a moment
+        $json = ConvertTo-Json -InputObject @($entries) -Depth 4
+        for ($try = 1; ; $try++) {
+            try {
+                Set-Content -Path "$StateFile.tmp" -Value $json -Encoding UTF8
+                Move-Item -Path "$StateFile.tmp" -Destination $StateFile -Force
+                return
+            } catch { if ($try -ge 5) { throw }; Start-Sleep -Milliseconds 200 }
+        }
+    }
+
+    # Checkpoint-Computer exists only in Windows PowerShell, so it always runs there (also from PowerShell 7).
+    # Returns 'ok', 'limit' (Windows made one in the last 24 hours) or the error text.
+    function New-RestorePoint {
+        $cmd = @'
+$ProgressPreference = 'SilentlyContinue'
+try {
+    Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+    Checkpoint-Computer -Description 'CleanWin' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable w
+    if ($w) { 'limit' } else { 'ok' }
+} catch { $_.Exception.Message }
+'@
+        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+        $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        try { (& $exe -NoProfile -NonInteractive -EncodedCommand $enc | Out-String).Trim() } catch { $_.Exception.Message }
     }
 
     function Get-PinFiles {
@@ -239,16 +264,20 @@ function Start-CleanWin {
             }
             'P' {
                 $bytes = [Convert]::FromBase64String($EmptyStartBin); $files = @()
-                foreach ($f in Get-PinFiles) {
-                    $bak = "$f.cleanwin-bak"
-                    if ((Test-Path $f) -and -not (Test-Path $bak)) { Copy-Item $f $bak -Force }
-                    New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
-                    [IO.File]::WriteAllBytes($f, $bytes); $files += $f
+                try {
+                    foreach ($f in Get-PinFiles) {
+                        $bak = "$f.cleanwin-bak"
+                        if ((Test-Path $f) -and -not (Test-Path $bak)) { Copy-Item $f $bak -Force }
+                        New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
+                        $files += $f; [IO.File]::WriteAllBytes($f, $bytes)
+                    }
+                } finally {
+                    # also when one profile fails: the others are already changed and must stay undoable
+                    if ($files) { $state.Add([pscustomobject]@{ Kind = 'pins'; Name = 'start2.bin'; Files = $files }) }
                 }
                 $pol = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Start'
                 Remove-ItemProperty $pol -Name ConfigureStartPins, ConfigureStartPins_ProviderSet -ErrorAction SilentlyContinue
                 Stop-Process -Name StartMenuExperienceHost -Force -ErrorAction SilentlyContinue
-                $state.Add([pscustomobject]@{ Kind = 'pins'; Name = 'start2.bin'; Files = $files })
             }
             'X' {
                 $limit = (Get-Date).AddDays(-1); $freed = 0
@@ -301,7 +330,7 @@ function Start-CleanWin {
             Write-Host ("            {0}" -f $c.Info) -ForegroundColor DarkGray
         }
         Write-Host ''
-        Write-Host '   1-8 select / unselect    A all    N none' -ForegroundColor Yellow
+        Write-Host '   1-9 select / unselect    A all    N none' -ForegroundColor Yellow
         Write-Host '   P  preview    C  CLEAN    R  restore previous state    Q  quit' -ForegroundColor Yellow
         if (Test-Path $StateFile) { Write-Host '   CleanWin was already applied here. C adds only what is still missing, R undoes everything.' -ForegroundColor DarkYellow }
         Write-Host ''
@@ -328,13 +357,14 @@ function Start-CleanWin {
         if ($ok -notmatch '^[Yy]') { return }
         Show-Header
         New-Item -ItemType Directory -Path $Dir -Force | Out-Null
-        try {
-            Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-            Write-Host '   Creating a restore point...' -ForegroundColor DarkGray
-            Checkpoint-Computer -Description 'CleanWin' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue
-        } catch { Write-Host '   Restore point skipped (Windows allows one per 24 hours).' -ForegroundColor DarkYellow }
-        $done = 0; $failed = 0; $skipped = 0
-        foreach ($c in $sel) {
+        try { $saved = @(Read-State) }
+        catch { Read-Host "   The undo file $StateFile is damaged. Move or rename it, then clean again. Nothing was changed. Press Enter" | Out-Null; return }
+        Write-Host '   Creating a restore point...' -ForegroundColor DarkGray
+        $rp = New-RestorePoint
+        if ($rp -eq 'limit') { Write-Host '   Restore point skipped: Windows already made one in the last 24 hours.' -ForegroundColor DarkYellow }
+        elseif ($rp -ne 'ok') { Write-Host "   Restore point was not created: $rp" -ForegroundColor DarkYellow }
+        $done = 0; $failed = 0; $skipped = 0; $noUndo = $null
+        :clean foreach ($c in $sel) {
             Write-Host "   $($c.Name)" -ForegroundColor White
             foreach ($s in @(Get-Plan $c)) {
                 try { Invoke-Step $s; $done++; Write-Host ("      ok    {0}" -f (Get-StepText $s)) -ForegroundColor DarkGray }
@@ -343,14 +373,16 @@ function Start-CleanWin {
                         $skipped++; Write-Host ("      skip  {0} (protected by Windows)" -f (Get-StepText $s)) -ForegroundColor DarkGray
                     } else { $failed++; Write-Host ("      fail  {0}: {1}" -f (Get-StepText $s), $_.Exception.Message) -ForegroundColor Yellow }
                 }
+                # saved after every change, so R still works if the window is closed halfway
+                if ($state.Count) {
+                    try { $saved += $state.ToArray(); $state.Clear(); Save-State $saved }
+                    catch { $noUndo = $_.Exception.Message; break clean }
+                }
             }
-        }
-        if ($state.Count) {
-            Save-State (@(Read-State) + $state.ToArray())
-            $state.Clear()
         }
         Restart-Explorer
         Write-Host ''
+        if ($noUndo) { Write-Host "   Stopped: undo data could not be saved, so the last change above cannot be undone with R. $noUndo" -ForegroundColor Red }
         Write-Host "   Done: $done change(s), $skipped skipped (protected by Windows), $failed failed. Restart needed to finish." -ForegroundColor Green
         $r = Read-Host '   Press Enter to RESTART now (N = later)'
         if ($r -notmatch '^[Nn]') { Restart-Computer -Force }
