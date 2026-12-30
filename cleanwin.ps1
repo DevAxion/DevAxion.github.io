@@ -153,6 +153,17 @@ function Start-CleanWin {
         if ($null -eq $script:provCache) { $script:provCache = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue) }
         $script:provCache
     }
+    # Removing an app for all users often removes its pre-loaded copy too, so the list is read again first,
+    # and an error counts only if the copy is still there.
+    function Remove-Provisioned($name) {
+        $script:provCache = $null
+        try { Get-Provisioned | Where-Object DisplayName -Like $name | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null }
+        catch {
+            $script:provCache = $null
+            if (Get-Provisioned | Where-Object DisplayName -Like $name) { throw }
+        }
+        $script:provCache = $null
+    }
 
     function Get-RegValue($path, $name) {
         if (-not (Test-Path $path)) { return @{ Exists = $false } }
@@ -255,12 +266,10 @@ try {
             }
             'A' {
                 Get-AppxPackage -AllUsers -Name $s[1] -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction Stop
-                Get-Provisioned | Where-Object DisplayName -Like $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
-                $script:provCache = $null
+                Remove-Provisioned $s[1]
             }
             'V' {
-                Get-Provisioned | Where-Object DisplayName -Like $s[1] | Remove-AppxProvisionedPackage -Online -ErrorAction Stop | Out-Null
-                $script:provCache = $null
+                Remove-Provisioned $s[1]
             }
             'P' {
                 $bytes = [Convert]::FromBase64String($EmptyStartBin); $files = @()
